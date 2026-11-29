@@ -76,9 +76,6 @@ final class AppModel: ObservableObject {
     @Published var alert: String?
     /// A short confirmation shown at the bottom of the window.
     @Published private(set) var notice: String?
-    @Published var pexelsKey = UserDefaults.standard.string(forKey: "pexelsKey") ?? "" {
-        didSet { UserDefaults.standard.set(pexelsKey, forKey: "pexelsKey") }
-    }
 
     var settings: WallpaperSettings { state.settings }
 
@@ -94,6 +91,12 @@ final class AppModel: ObservableObject {
     private var observers: [NSObjectProtocol] = []
 
     init() {
+        // Online videos are gone, so the Pexels key and source choice an earlier version saved
+        // aren't needed. Test builds share these defaults and leave them to the installed copy.
+        if isInstalledCopy {
+            UserDefaults.standard.removeObject(forKey: "pexelsKey")
+            UserDefaults.standard.removeObject(forKey: "onlineKind")
+        }
         refreshDisplays()
         let distributed = DistributedNotificationCenter.default()
         observers.append(distributed.addObserver(forName: IPC.statusChanged, object: nil, queue: .main) { [weak self] note in
@@ -430,8 +433,10 @@ final class AppModel: ObservableObject {
         alert.alertStyle = .warning
         alert.messageText = "Remove “\(wallpaper.name)” from your library?"
         var details: [String] = []
-        if let source = wallpaper.source {
+        if let source = wallpaper.source, source.provider == .wallhaven {
             details.append("You can download it again from \(source.provider.name) in Online.")
+        } else if wallpaper.source != nil {
+            details.append("MacPaperEngine's downloaded copy is deleted.")
         } else {
             details.append("MacPaperEngine's copy is deleted. The file you added from your Mac isn't touched.")
         }

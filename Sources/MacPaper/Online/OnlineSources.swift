@@ -12,15 +12,9 @@ struct OnlineItem: Identifiable, Hashable {
     let file: URL
     let width: Int
     let height: Int
-    /// Videos only.
-    let duration: Double?
-    let author: String?
-    /// Known up front for Pexels, which puts it in the page address. Wallhaven's comes from its
-    /// tags at download time.
-    let title: String?
 
     var source: Wallpaper.Source {
-        Wallpaper.Source(provider: provider, remoteID: remoteID, pageURL: pageURL, author: author)
+        Wallpaper.Source(provider: provider, remoteID: remoteID, pageURL: pageURL)
     }
 }
 
@@ -30,13 +24,12 @@ struct OnlineResults {
 }
 
 enum OnlineError: LocalizedError {
-    case badKey, rateLimited, offline
+    case rateLimited, offline
     case server(provider: String, status: Int)
     case unreadable(provider: String)
 
     var errorDescription: String? {
         switch self {
-        case .badKey: "Pexels didn't accept this API key. Check that it was copied in full."
         case .rateLimited: "Too many requests in a short time. Wait a minute and try again."
         case .offline: "You appear to be offline."
         case .server(let provider, let status): "\(provider) isn't responding right now (error \(status))."
@@ -70,7 +63,6 @@ enum OnlineHTTP {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         switch status {
         case 200..<300: break
-        case 401, 403: throw OnlineError.badKey
         case 429: throw OnlineError.rateLimited
         default: throw OnlineError.server(provider: provider, status: status)
         }
@@ -159,8 +151,7 @@ enum Wallhaven {
                   let thumbs = entry["thumbs"] as? [String: String],
                   let thumbnail = (thumbs["large"] ?? thumbs["original"]).flatMap(URL.init(string:)) else { return nil }
             return OnlineItem(provider: .wallhaven, remoteID: id, thumbnail: thumbnail, pageURL: page, file: file,
-                              width: entry["dimension_x"] as? Int ?? 0, height: entry["dimension_y"] as? Int ?? 0,
-                              duration: nil, author: nil, title: nil)
+                              width: entry["dimension_x"] as? Int ?? 0, height: entry["dimension_y"] as? Int ?? 0)
         }
         let meta = root["meta"] as? [String: Any]
         let last = meta?["last_page"] as? Int ?? page
@@ -178,92 +169,5 @@ enum Wallhaven {
 
     private static func capitalizedWords(_ text: String) -> String {
         text.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
-    }
-}
-
-// MARK: - Pexels
-
-/// Pexels' API needs a free key, sent with each request.
-enum Pexels {
-    private static let api = URL(string: "https://api.pexels.com/videos/")!
-    static let keyPage = URL(string: "https://www.pexels.com/api/new/")!
-    static let home = URL(string: "https://www.pexels.com")!
-
-    /// `maxWidth` is the widest display, so the file picked is as sharp as the screen and no
-    /// heavier: a 4K file costs twice the memory to play.
-    static func search(query: String, page: Int, key: String, maxWidth: Int) async throws -> OnlineResults {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        var components: URLComponents
-        if trimmed.isEmpty {
-            components = URLComponents(url: api.appendingPathComponent("popular"), resolvingAgainstBaseURL: false)!
-            components.queryItems = [URLQueryItem(name: "min_width", value: "1920")]
-        } else {
-            components = URLComponents(url: api.appendingPathComponent("search"), resolvingAgainstBaseURL: false)!
-            components.queryItems = [
-                URLQueryItem(name: "query", value: trimmed),
-                URLQueryItem(name: "orientation", value: "landscape"),
-                URLQueryItem(name: "size", value: "medium"),
-            ]
-        }
-        components.queryItems! += [
-            URLQueryItem(name: "per_page", value: "24"),
-            URLQueryItem(name: "page", value: String(page)),
-        ]
-        var request = URLRequest(url: components.url!)
-        request.setValue(key, forHTTPHeaderField: "Authorization")
-
-        let json = try await OnlineHTTP.json(request, provider: "Pexels")
-        guard let root = json as? [String: Any], let videos = root["videos"] as? [[String: Any]] else {
-            throw OnlineError.unreadable(provider: "Pexels")
-        }
-        let items = videos.compactMap { item(from: $0, maxWidth: maxWidth) }
-        return OnlineResults(items: items, hasMore: root["next_page"] != nil && !videos.isEmpty)
-    }
-
-    private static func item(from entry: [String: Any], maxWidth: Int) -> OnlineItem? {
-        guard let id = (entry["id"] as? Int).map(String.init),
-              let width = entry["width"] as? Int, let height = entry["height"] as? Int, width > height,
-              let page = (entry["url"] as? String).flatMap(URL.init(string:)),
-              let image = (entry["image"] as? String).flatMap(URL.init(string:)),
-              let files = entry["video_files"] as? [[String: Any]] else { return nil }
-
-        let candidates = files.compactMap { file -> (width: Int, height: Int, link: URL)? in
-            guard (file["file_type"] as? String) == "video/mp4",
-                  let width = file["width"] as? Int, let height = file["height"] as? Int, width > 0,
-                  let link = (file["link"] as? String).flatMap(URL.init(string:)) else { return nil }
-            return (width, height, link)
-        }
-        let limit = max(maxWidth, 1920)
-        guard let chosen = candidates.filter({ $0.width <= limit }).max(by: { $0.width < $1.width })
-                ?? candidates.min(by: { $0.width < $1.width }) else { return nil }
-
-        let user = entry["user"] as? [String: Any]
-        return OnlineItem(provider: .pexels, remoteID: id, thumbnail: smaller(image), pageURL: page, file: chosen.link,
-                          width: chosen.width, height: chosen.height,
-                          duration: (entry["duration"] as? NSNumber)?.doubleValue,
-                          author: user?["name"] as? String, title: title(from: page))
-    }
-
-    /// Pexels' preview images are 1200 pixels wide; tiles need less than half that.
-    private static func smaller(_ url: URL) -> URL {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let items = components.queryItems, items.contains(where: { $0.name == "w" }) else { return url }
-        components.queryItems = items.map { item in
-            switch item.name {
-            case "w": URLQueryItem(name: "w", value: "560")
-            case "h": URLQueryItem(name: "h", value: "350")
-            default: item
-            }
-        }
-        return components.url ?? url
-    }
-
-    /// `…/video/aerial-view-of-a-forest-1234567/` reads as "Aerial view of a forest".
-    private static func title(from page: URL) -> String? {
-        var words = page.lastPathComponent.split(separator: "-").map(String.init)
-        if let last = words.last, last.allSatisfy(\.isNumber) { words.removeLast() }
-        guard !words.isEmpty else { return nil }
-        let sentence = words.joined(separator: " ")
-        return sentence.prefix(1).uppercased() + sentence.dropFirst()
     }
 }

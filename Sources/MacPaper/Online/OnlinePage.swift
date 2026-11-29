@@ -1,30 +1,23 @@
 import MacPaperCore
 import SwiftUI
 
-/// Browse and download: pictures from Wallhaven, videos from Pexels. A click downloads and
-/// applies in one step; what's already downloaded is marked and applies straight away.
+/// Browse and download pictures from Wallhaven. A click downloads and applies in one step; what's already downloaded is marked and applies straight away.
 struct OnlinePage: View {
     @ObservedObject var model: AppModel
     @ObservedObject var online: OnlineModel
 
     var body: some View {
         VStack(spacing: 0) {
-            // Search and the Pictures/Videos switch are in the window's toolbar.
-            if !online.needsKey {
-                TopicChips(online: online)
-                    .padding(.horizontal, 17)
-                    .padding(.top, 12)
-                    .padding(.bottom, 12)
-            }
+            // Search is in the window's toolbar.
+            TopicChips(online: online)
+                .padding(.horizontal, 17)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    if online.needsKey {
-                        PexelsKeyCard(online: online)
-                    } else {
-                        results
-                    }
-                    Credits(kind: online.kind).padding(.top, 14)
+                    results
+                    Credits().padding(.top, 14)
                 }
                 .padding(.horizontal, 17)
                 .padding(.bottom, 22)
@@ -80,7 +73,7 @@ private struct TopicChips: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 Chip(title: "Popular", selected: current.isEmpty) { online.search("") }
-                ForEach(OnlineModel.topics[online.kind] ?? [], id: \.self) { topic in
+                ForEach(OnlineModel.topics, id: \.self) { topic in
                     Chip(title: topic, selected: current == topic.lowercased()) { online.search(topic) }
                 }
             }
@@ -111,7 +104,11 @@ private struct OnlineTile: View {
                             .strokeBorder(active ? Theme.accent : Color.white.opacity(hovering ? 0.32 : 0.12),
                                           lineWidth: active ? 2 : 1)
                     }
-                    .overlay(alignment: .bottomLeading) { badges.padding(6) }
+                    .overlay(alignment: .bottomLeading) {
+                        if let resolution = Badges.resolution(width: item.width, height: item.height) {
+                            Badge(text: resolution).padding(6)
+                        }
+                    }
                     .overlay(alignment: .topTrailing) { corner(saved: saved != nil, active: active).padding(6) }
                     .overlay {
                         if let progress { DownloadRing(progress: progress) }
@@ -158,15 +155,6 @@ private struct OnlineTile: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    @ViewBuilder private var badges: some View {
-        HStack(spacing: 4) {
-            if let resolution = Badges.resolution(width: item.width, height: item.height) {
-                Badge(text: resolution)
-            }
-            if let duration = item.duration.flatMap(Badges.duration) { Badge(text: duration) }
-        }
-    }
-
     @ViewBuilder private func corner(saved: Bool, active: Bool) -> some View {
         if active {
             Image(systemName: "checkmark.circle.fill")
@@ -182,9 +170,7 @@ private struct OnlineTile: View {
     }
 
     private func caption(saved: Wallpaper?) -> String {
-        if let saved { return saved.name }
-        if let author = item.author { return item.title.map { "\($0) · \(author)" } ?? "by \(author)" }
-        return item.title ?? "\(item.width) × \(item.height)"
+        saved?.name ?? "\(item.width) × \(item.height)"
     }
 
     private func help(saved: Bool, downloading: Bool) -> String {
@@ -291,111 +277,13 @@ private struct MessageCard<Actions: View>: View {
     }
 }
 
-/// Pexels needs a free key. Asked for here, where it's needed, and checked before it's kept.
-private struct PexelsKeyCard: View {
-    @ObservedObject var online: OnlineModel
-    @State private var key = ""
-    @State private var checking = false
-    @State private var error: String?
-
-    var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    GlyphTile(symbol: "play.rectangle.fill", colors: Theme.rose, size: 32)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Video wallpapers from Pexels")
-                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary)
-                        Text("Thousands of free videos. Pexels asks for a free API key, which takes about a minute to get.")
-                            .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Step(number: 1, text: "Create a free Pexels account and request a key.")
-                    Step(number: 2, text: "Copy the key shown on the API page.")
-                    Step(number: 3, text: "Paste it below.")
-                }
-                .padding(.leading, 2)
-
-                HStack(spacing: 8) {
-                    TextField("Pexels API key", text: $key)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(Theme.primary)
-                        .padding(.horizontal, 9)
-                        .frame(height: 28)
-                        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(error == nil ? Theme.cardStroke : Color.red.opacity(0.7), lineWidth: 1)
-                        }
-                        .onSubmit(save)
-                    if checking {
-                        ProgressView().controlSize(.small).frame(width: 60)
-                    } else {
-                        QuietButton(title: "Save", prominent: true, action: save)
-                    }
-                }
-                if let error {
-                    Text(error).font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.45, blue: 0.45))
-                }
-
-                HStack(spacing: 8) {
-                    QuietButton(title: "Get a Free Key", symbol: "arrow.up.right") {
-                        NSWorkspace.shared.open(Pexels.keyPage)
-                    }
-                    Spacer()
-                    Text("Kept on this Mac. Only sent to Pexels.")
-                        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                }
-            }
-            .padding(16)
-        }
-    }
-
-    private func save() {
-        guard !checking else { return }
-        checking = true
-        error = nil
-        Task {
-            error = await online.saveKey(key)
-            checking = false
-        }
-    }
-}
-
-private struct Step: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("\(number)")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Theme.primary)
-                .frame(width: 18, height: 18)
-                .background(Color.white.opacity(0.12), in: Circle())
-            Text(text).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-        }
-    }
-}
-
 private struct Credits: View {
-    let kind: OnlineModel.Kind
-
     var body: some View {
         HStack(spacing: 4) {
             Spacer()
-            if kind == .pictures {
-                Text("Pictures from")
-                Link("Wallhaven", destination: URL(string: "https://wallhaven.cc")!)
-                Text("· uploaded by its community, check each one's licence before sharing")
-            } else {
-                Text("Videos provided by")
-                Link("Pexels", destination: Pexels.home)
-            }
+            Text("Pictures from")
+            Link("Wallhaven", destination: URL(string: "https://wallhaven.cc")!)
+            Text("· uploaded by its community, check each one's licence before sharing")
             Spacer()
         }
         .font(.system(size: 11))

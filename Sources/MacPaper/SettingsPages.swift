@@ -185,24 +185,6 @@ struct GeneralPage: View {
                 }
             }
 
-            SectionLabel("Online")
-            Card {
-                Row(symbol: "key.fill", colors: Theme.teal, title: "Pexels API Key",
-                    subtitle: model.pexelsKey.isEmpty ? "Needed for online videos" : "Saved on this Mac") {
-                    if model.pexelsKey.isEmpty {
-                        QuietButton(title: "Add") {
-                            model.online.kind = .videos
-                            model.page = .online
-                        }
-                    } else {
-                        QuietButton(title: "Remove") {
-                            model.pexelsKey = ""
-                            model.online.reload()
-                        }
-                    }
-                }
-            }
-
             SectionLabel("Engine")
             Card {
                 Row(symbol: "cpu", title: "Background Engine", subtitle: "Keeps your wallpaper up after this window closes") {

@@ -4,24 +4,10 @@ import MacPaperCore
 
 @MainActor
 final class OnlineModel: ObservableObject {
-    enum Kind: String, CaseIterable {
-        case pictures, videos
-
-        var provider: Wallpaper.Source.Provider { self == .pictures ? .wallhaven : .pexels }
-    }
-
     enum Phase: Equatable {
         case idle, loading, loaded, failed(String)
     }
 
-    @Published var kind: Kind = Kind(rawValue: UserDefaults.standard.string(forKey: "onlineKind") ?? "") ?? .pictures {
-        didSet {
-            guard kind != oldValue else { return }
-            UserDefaults.standard.set(kind.rawValue, forKey: "onlineKind")
-            query = ""
-            reload()
-        }
-    }
     @Published var query = ""
     @Published private(set) var items: [OnlineItem] = []
     @Published private(set) var phase = Phase.idle
@@ -29,10 +15,7 @@ final class OnlineModel: ObservableObject {
     /// Downloads in flight, by item, from 0 to 1.
     @Published private(set) var progress: [String: Double] = [:]
 
-    static let topics: [Kind: [String]] = [
-        .pictures: ["Nature", "Space", "Abstract", "Minimal", "Mountains", "City", "Ocean", "Dark"],
-        .videos: ["Nature", "Abstract", "Ocean", "Space", "Rain", "Clouds", "City", "Fire"],
-    ]
+    static let topics = ["Nature", "Space", "Abstract", "Minimal", "Mountains", "City", "Ocean", "Dark"]
 
     private weak var app: AppModel?
     private var page = 1
@@ -45,8 +28,6 @@ final class OnlineModel: ObservableObject {
     init(app: AppModel) {
         self.app = app
     }
-
-    var needsKey: Bool { kind == .videos && (app?.pexelsKey.isEmpty ?? true) }
 
     // MARK: - Loading
 
@@ -77,10 +58,6 @@ final class OnlineModel: ObservableObject {
         page = 1
         hasMore = false
         loadingMore = false
-        guard !needsKey else {
-            phase = .idle
-            return
-        }
         phase = .loading
         fetch(page: 1)
     }
@@ -94,15 +71,10 @@ final class OnlineModel: ObservableObject {
 
     private func fetch(page: Int) {
         let ticket = generation
-        let kind = kind
         let query = query
-        let key = app?.pexelsKey ?? ""
-        let width = Self.widestDisplay
         loadTask = Task { [weak self] in
             do {
-                let results = kind == .pictures
-                    ? try await Wallhaven.search(query: query, page: page)
-                    : try await Pexels.search(query: query, page: page, key: key, maxWidth: width)
+                let results = try await Wallhaven.search(query: query, page: page)
                 guard let self, ticket == self.generation else { return }
                 let known = Set(self.items.map(\.id))
                 self.items += results.items.filter { !known.contains($0.id) }
@@ -120,26 +92,6 @@ final class OnlineModel: ObservableObject {
                     self.app?.show(notice: "Couldn't load more: \(error.localizedDescription)")
                 }
             }
-        }
-    }
-
-    private static var widestDisplay: Int {
-        NSScreen.screens.map { Int($0.frame.width * $0.backingScaleFactor) }.max() ?? 1920
-    }
-
-    // MARK: - Pexels key
-
-    /// Checks a key with one real request before keeping it.
-    func saveKey(_ candidate: String) async -> String? {
-        let key = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return "Paste your key first." }
-        do {
-            _ = try await Pexels.search(query: "", page: 1, key: key, maxWidth: Self.widestDisplay)
-            app?.pexelsKey = key
-            reload()
-            return nil
-        } catch {
-            return error.localizedDescription
         }
     }
 
@@ -167,19 +119,15 @@ final class OnlineModel: ObservableObject {
                 self?.progress[item.id] = nil
             }
             do {
-                var title = item.title
                 var source = item.source
-                if item.provider == .wallhaven {
-                    let details = await Wallhaven.details(id: item.remoteID)
-                    title = details.title
-                    source.author = details.author
-                }
+                let details = await Wallhaven.details(id: item.remoteID)
+                source.author = details.author
                 let file = try await OnlineHTTP.download(item.file) { fraction in
                     // Keeps the ring from looking finished while the file is still being added.
                     self?.progress[item.id] = min(fraction, 0.97)
                 }
                 defer { try? FileManager.default.removeItem(at: file) }
-                let name = title ?? "\(item.provider.name) \(item.remoteID)"
+                let name = details.title ?? "\(item.provider.name) \(item.remoteID)"
                 let wallpaper = try await Importer.importFile(file, name: name, source: source)
                 guard let app = self?.app else { return }
                 app.mutate { $0.library.append(wallpaper) }
@@ -191,7 +139,7 @@ final class OnlineModel: ObservableObject {
                 }
             } catch is CancellationError {
             } catch {
-                self?.app?.alert = "“\(item.title ?? item.remoteID)” couldn't be downloaded. \(error.localizedDescription)"
+                self?.app?.alert = "“\(item.remoteID)” couldn't be downloaded. \(error.localizedDescription)"
             }
         }
     }

@@ -67,14 +67,13 @@ final class DetailViewController: NSViewController {
 }
 
 /// The window's toolbar: sidebar button, Back and Forward, the page's title, then whatever the
-/// page needs (Add on library tabs, the source switch and search on Online) and Pause.
+/// page needs (Add on library tabs, search on Online) and Pause.
 @MainActor
 final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private enum ID {
         static let back = NSToolbarItem.Identifier("back")
         static let forward = NSToolbarItem.Identifier("forward")
         static let add = NSToolbarItem.Identifier("add")
-        static let kind = NSToolbarItem.Identifier("onlineKind")
         static let search = NSToolbarItem.Identifier("search")
         static let pause = NSToolbarItem.Identifier("pause")
     }
@@ -88,7 +87,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private weak var forwardItem: NSToolbarItem?
     private weak var addItem: NSToolbarItem?
     private weak var pauseItem: NSToolbarItem?
-    private weak var kindItem: NSToolbarItemGroup?
     private weak var searchItem: NSSearchToolbarItem?
 
     private static let leading: [NSToolbarItem.Identifier] = [
@@ -119,15 +117,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         model.$state.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateTitle() }
         }.store(in: &observers)
-        model.online.$kind.sink { [weak self] kind in
-            DispatchQueue.main.async { self?.kindChanged(kind) }
-        }.store(in: &observers)
         model.online.$query.sink { [weak self] query in
             guard let field = self?.searchItem?.searchField, field.stringValue != query else { return }
             field.stringValue = query
-        }.store(in: &observers)
-        model.$pexelsKey.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.updateSearchAvailability() }
         }.store(in: &observers)
     }
 
@@ -142,7 +134,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private func trailing(for page: Page) -> [NSToolbarItem.Identifier] {
         switch page {
         case .videos, .dynamic, .pictures: [ID.add, ID.pause]
-        case .online: [ID.kind, ID.search, ID.pause]
+        case .online: [ID.search, ID.pause]
         default: [ID.pause]
         }
     }
@@ -168,7 +160,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         case .videos, .dynamic, .pictures:
             page.category.map { model.count($0) }.map { $0 == 1 ? "1 wallpaper" : "\($0) wallpapers" } ?? ""
         case .online:
-            model.online.kind == .pictures ? "Pictures from Wallhaven" : "Videos from Pexels"
+            "Pictures from Wallhaven"
         case .about:
             "Version \(Updater.currentVersion)"
         default:
@@ -186,17 +178,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         item.isEnabled = model.settings.enabled && (status.state == .playing || status.state == .paused)
     }
 
-    private func kindChanged(_ kind: OnlineModel.Kind) {
-        kindItem?.selectedIndex = kind == .pictures ? 0 : 1
-        searchItem?.searchField.placeholderString = kind == .pictures ? "Search Wallhaven" : "Search Pexels"
-        updateSearchAvailability()
-        updateTitle()
-    }
-
-    private func updateSearchAvailability() {
-        searchItem?.searchField.isEnabled = !model.online.needsKey
-    }
-
     // MARK: - NSToolbarDelegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -204,7 +185,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.leading + [ID.add, ID.kind, ID.search, ID.pause]
+        Self.leading + [ID.add, ID.search, ID.pause]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
@@ -234,14 +215,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             pauseItem = item
             updatePause(model.status)
             return item
-        case ID.kind:
-            let group = NSToolbarItemGroup(itemIdentifier: identifier, titles: ["Pictures", "Videos"],
-                                           selectionMode: .selectOne, labels: ["Pictures", "Videos"],
-                                           target: self, action: #selector(kindPicked))
-            group.label = "Source"
-            group.selectedIndex = model.online.kind == .pictures ? 0 : 1
-            kindItem = group
-            return group
         case ID.search:
             let item = NSSearchToolbarItem(itemIdentifier: identifier)
             item.label = "Search"
@@ -253,9 +226,8 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             field.action = #selector(searchSubmitted)
             field.sendsWholeSearchString = true
             field.stringValue = model.online.query
-            field.placeholderString = model.online.kind == .pictures ? "Search Wallhaven" : "Search Pexels"
+            field.placeholderString = "Search Wallhaven"
             searchItem = item
-            updateSearchAvailability()
             return item
         default:
             return nil
@@ -282,11 +254,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     @objc private func goForward() { model.goForward() }
     @objc private func add() { model.presentImportPanel(for: model.page.category) }
     @objc private func togglePause() { model.togglePause() }
-
-    @objc private func kindPicked() {
-        guard let group = kindItem else { return }
-        model.online.kind = group.selectedIndex == 1 ? .videos : .pictures
-    }
 
     @objc private func searchSubmitted() {
         model.online.search(searchItem?.searchField.stringValue ?? "")

@@ -113,11 +113,6 @@ struct AboutPage: View {
                     subtitle: "From Wallhaven, uploaded by its community") {
                     QuietButton(title: "Visit") { NSWorkspace.shared.open(URL(string: "https://wallhaven.cc")!) }
                 }
-                RowDivider()
-                Row(symbol: "play.rectangle.fill", colors: Theme.rose, title: "Online Videos",
-                    subtitle: "From Pexels, free to use") {
-                    QuietButton(title: "Visit") { NSWorkspace.shared.open(URL(string: "https://www.pexels.com")!) }
-                }
             }
         }
         // Seen here, so the sidebar's "Updated to" card has done its job.

@@ -129,7 +129,6 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     private func helpMenu() -> NSMenu {
         let menu = NSMenu(title: "Help")
-        menu.addItem(item("Get a Free Pexels Key", #selector(openPexelsKey)))
         menu.addItem(item("Find Dynamic Wallpapers Online", #selector(openDynamicClub)))
         menu.addItem(item("Visit Wallhaven", #selector(openWallhaven)))
         return menu
@@ -253,7 +252,6 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         NSApp.terminate(nil)
     }
 
-    @objc private func openPexelsKey() { NSWorkspace.shared.open(Pexels.keyPage) }
     @objc private func openDynamicClub() { NSWorkspace.shared.open(URL(string: "https://dynamicwallpaper.club")!) }
     @objc private func openWallhaven() { NSWorkspace.shared.open(URL(string: "https://wallhaven.cc")!) }
 }

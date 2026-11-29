@@ -22,6 +22,8 @@ public struct Wallpaper: Codable, Hashable, Identifiable {
     /// Where a downloaded wallpaper came from, for credit and for spotting what's already here.
     public struct Source: Codable, Hashable {
         public enum Provider: String, Codable, Hashable {
+            /// Pexels is no longer offered online, but videos downloaded from it before are still
+            /// in people's libraries.
             case wallhaven, pexels
 
             public var name: String {

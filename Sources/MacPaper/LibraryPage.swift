@@ -132,7 +132,7 @@ private struct EmptyLibrary: View {
 
     private var text: (title: String, body: String) {
         switch category {
-        case .videos: ("No videos yet", "Add MP4, MOV or GIF files, drop them here, or find videos online.")
+        case .videos: ("No videos yet", "Add MP4, MOV or GIF files, or drop them here.")
         case .dynamic: ("No dynamic wallpapers", "Add a .heic dynamic wallpaper, like the ones macOS uses, or drop one here.")
         case .pictures: ("No pictures yet", "Add your own, drop them anywhere in this window, or browse thousands online.")
         }
@@ -151,11 +151,8 @@ private struct EmptyLibrary: View {
                 .frame(maxWidth: 320)
             HStack(spacing: 8) {
                 QuietButton(title: "Add…", symbol: "plus") { model.presentImportPanel(for: category) }
-                if category != .dynamic {
-                    QuietButton(title: "Browse Online", symbol: "globe", prominent: true) {
-                        model.online.kind = category == .videos ? .videos : .pictures
-                        model.page = .online
-                    }
+                if category == .pictures {
+                    QuietButton(title: "Browse Online", symbol: "globe", prominent: true) { model.page = .online }
                 }
             }
             .padding(.top, 6)

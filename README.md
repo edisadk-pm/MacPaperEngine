@@ -21,8 +21,7 @@ Video, dynamic and picture wallpapers for your Mac's desktop and Lock Screen, us
 - **Dynamic wallpapers**: pictures that change with the sun or with Light and Dark mode, like
   macOS's own. Five are built in, and you can add your own `.heic` files.
 - **Pictures**: still images, drawn once and using no power while shown.
-- **Online**: browse [Wallhaven](https://wallhaven.cc) for pictures and
-  [Pexels](https://www.pexels.com) for videos, and set one in a click.
+- **Online**: browse [Wallhaven](https://wallhaven.cc) for pictures and set one in a click.
 - **Lock Screen**: the same wallpaper on the Lock Screen.
 - **Low memory**: about 80 MB while playing a 2560×1664 video, against 112 MB with Apple's
   `AVPlayerLooper`, and 37 to 49 MB for a picture ([how](#why-it-uses-so-little-memory)).
@@ -134,12 +133,9 @@ has many more.
 
 ### Online
 
-- **Pictures** come from [Wallhaven](https://wallhaven.cc), with no account needed. Only images
-  marked safe for work are requested. They're uploaded by Wallhaven's community under mixed
-  licences, so check one before sharing it.
-- **Videos** come from [Pexels](https://www.pexels.com). Pexels needs a free API key: the Online
-  page walks you through getting one and keeps it on your Mac. The file downloaded is the one that
-  best matches your display, never larger, because a 4K file costs twice the memory to play.
+Pictures come from [Wallhaven](https://wallhaven.cc), with no account needed. Only images marked
+safe for work are requested. They're uploaded by Wallhaven's community under mixed licences, so
+check one before sharing it.
 
 Only the window process goes online, for browsing, built-in downloads and updates. The engine
 never does.
@@ -229,8 +225,7 @@ Count it when comparing. The Stats page in the app includes it.
   on Pexels, who makes two-minute abstract loops for backgrounds.
 - The five dynamic wallpapers come from [Dynamic Wallpaper Club](https://dynamicwallpaper.club),
   where you'll find many more.
-- Online pictures come from [Wallhaven](https://wallhaven.cc) and online videos from
-  [Pexels](https://www.pexels.com).
+- Online pictures come from [Wallhaven](https://wallhaven.cc).
 
 The app credits them on the Videos and Dynamic tabs, in each built-in's tooltip and right-click
 menu, and on the About page.

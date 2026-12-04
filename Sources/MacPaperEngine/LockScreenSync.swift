@@ -34,8 +34,10 @@ final class LockScreenSync {
             return
         }
 
+        // A built-in that hasn't downloaded yet is installed once it has, when the state changes.
         guard let wallpaper = state.wallpaper(forDisplay: mainDisplay),
-              record.wallpaperID != wallpaper.id else { return }
+              record.wallpaperID != wallpaper.id,
+              let file = wallpaper.fileURL, FileManager.default.fileExists(atPath: file.path) else { return }
 
         let smooth = state.settings.smoothLoops
         let work = DispatchWorkItem { [weak self] in self?.install(wallpaper, smoothLoops: smooth) }

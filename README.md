@@ -147,14 +147,20 @@ never does.
 ### Lock Screen
 
 macOS draws the Lock Screen itself and hides every app's windows there, so a desktop app can't
-appear on it. **Displays > Play on Lock Screen** registers your video as an Aerial in your own
-`~/Library/Application Support/com.apple.wallpaper` folder, and macOS plays it from there.
+appear on it. **Displays > Play on Lock Screen**, on by default, registers your video as an Aerial
+in your own `~/Library/Application Support/com.apple.wallpaper` folder, and macOS plays it from
+there.
 Pictures and dynamic wallpapers need no conversion: they become the system wallpaper directly. No
 admin rights are needed.
 
 This changes your system wallpaper while it's on. Turning it off restores your previous choice,
 which is kept in `SystemWallpaperBackup.plist` in the app's data folder
 (`~/Library/Application Support/MacPaper`).
+
+From macOS 27.2, Apple publishes no Aerial list to download, so macOS uses one built into the
+system. For a video, MacPaperEngine sets the `AerialManifestLocalPathOverride` preference in
+`com.apple.wallpaper.aerial` so macOS reads its list instead. While it's set, System Settings shows
+only your MacPaperEngine Aerial; turning Play on Lock Screen off or choosing a picture removes it.
 
 It isn't a public API. macOS refreshes its Aerial list periodically, which MacPaperEngine detects
 and repairs, but a major macOS update could break it.

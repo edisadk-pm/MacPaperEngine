@@ -225,7 +225,8 @@ public struct WallpaperSettings: Codable, Equatable {
     public var pauseWhenHot = true
 
     public var showMenuBarIcon = true
-    public var lockScreen = false
+    /// On for new installs. Saved settings keep whatever was chosen, since every key is written.
+    public var lockScreen = true
 
     public init() {}
 

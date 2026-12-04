@@ -55,6 +55,7 @@ public enum LockScreen {
         try files.moveItem(at: preparedVideo, to: videoURL)
 
         try writeManifestEntry(name: name)
+        pointAerialsAtManifest(true)
         try backUpStoreIfNeeded()
         let configuration = try PropertyListSerialization.data(
             fromPropertyList: ["assetID": assetID], format: .binary, options: 0)
@@ -68,6 +69,7 @@ public enum LockScreen {
         try backUpStoreIfNeeded()
         // A video installed earlier leaves an Aerial behind that is no longer needed.
         try? removeManifestEntry()
+        pointAerialsAtManifest(false)
         try? FileManager.default.removeItem(at: videoURL)
         try? FileManager.default.removeItem(at: thumbnailURL)
 
@@ -80,6 +82,7 @@ public enum LockScreen {
 
     public static func uninstall() {
         try? removeManifestEntry()
+        pointAerialsAtManifest(false)
         try? FileManager.default.removeItem(at: videoURL)
         try? FileManager.default.removeItem(at: thumbnailURL)
         restoreStore()
@@ -90,8 +93,8 @@ public enum LockScreen {
     /// Returns true if the entry had to be put back.
     @discardableResult
     public static func repairManifestIfNeeded(name: String) -> Bool {
-        guard let data = try? Data(contentsOf: manifest),
-              data.range(of: Data(assetID.utf8)) == nil,
+        let data = try? Data(contentsOf: manifest)
+        guard data?.range(of: Data(assetID.utf8)) == nil,
               (try? writeManifestEntry(name: name)) != nil else { return false }
         restartAgent()
         return true
@@ -103,9 +106,16 @@ public enum LockScreen {
 
     // MARK: - Manifest
 
+    /// macOS downloads its Aerial list the first time Wallpaper settings are opened, and only when
+    /// Apple publishes one for that macOS version, so on many Macs there is none yet. An empty list
+    /// in the same format is enough for our entry; a later download replaces it, and
+    /// `repairManifestIfNeeded` puts the entry back.
     private static func loadManifest() throws -> [String: Any] {
-        guard let data = try? Data(contentsOf: manifest),
-              let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard let data = try? Data(contentsOf: manifest) else {
+            return ["version": 1, "localizationVersion": "", "initialAssetCount": 0,
+                    "assets": [[String: Any]](), "categories": [[String: Any]]()]
+        }
+        guard let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure.manifestUnreadable
         }
         return parsed
@@ -113,6 +123,7 @@ public enum LockScreen {
 
     private static func saveManifest(_ value: [String: Any]) throws {
         let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+        try FileManager.default.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: manifest, options: .atomic)
     }
 
@@ -160,10 +171,25 @@ public enum LockScreen {
     }
 
     private static func removeManifestEntry() throws {
+        guard FileManager.default.fileExists(atPath: manifest.path) else { return }
         var entries = try loadManifest()
         entries["categories"] = (entries["categories"] as? [[String: Any]] ?? []).filter { $0["id"] as? String != categoryID }
         entries["assets"] = (entries["assets"] as? [[String: Any]] ?? []).filter { $0["id"] as? String != assetID }
         try saveManifest(entries)
+    }
+
+    /// From macOS 27.2, Apple publishes no Aerial list to download, so macOS uses one built into the
+    /// system and never reads `entries.json`, and our video would be replaced by its default
+    /// Aerial. This preference makes it read our list instead. While it's set, System Settings
+    /// shows only our Aerial; turning Play on Lock Screen off removes it.
+    private static let aerialDefaults = "com.apple.wallpaper.aerial" as CFString
+    private static let manifestOverrideKey = "AerialManifestLocalPathOverride" as CFString
+
+    private static func pointAerialsAtManifest(_ on: Bool) {
+        let value = on ? manifest.path as CFString : nil
+        CFPreferencesSetValue(manifestOverrideKey, value, aerialDefaults,
+                              kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSynchronize(aerialDefaults, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
     }
 
     // MARK: - Wallpaper store

@@ -10,9 +10,8 @@ files = [app]
 symlinks = {"Applications": "/Applications"}
 
 background = defines["background"]
-# The frame, title bar included. Tall enough for the stamps at the bottom of the background to show
-# whole, even with Finder's path bar.
-window_rect = ((200, 120), (600, 480))
+# The frame, title bar included: room for the icons, their names and the hint below them.
+window_rect = ((200, 120), (600, 360))
 default_view = "icon-view"
 icon_size = 112
 text_size = 13
